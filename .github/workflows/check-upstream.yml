@@ -1,0 +1,100 @@
+name: Check Upstream Source
+
+# 每天检查上游 source 是否有变；有变就重新提取成 PZ 格式存进 artifact，需要时手动下载上传 PZ。
+on:
+  schedule:
+    - cron: '30 11 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Extract even if upstream source is unchanged'
+        type: boolean
+        default: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Clone upstream
+        run: |
+          git clone --depth 1 https://gitgud.io/ayumu98/the-demon-lords-lover-translations.git upstream
+          SOURCE_VER=$(jq -r '.source_version' config.json)
+          echo "SOURCE_VER=$SOURCE_VER" >> $GITHUB_ENV
+          # 只认 source 目录的 tree sha，其它语言包的改动不算
+          echo "TREE_SHA=$(git -C upstream rev-parse HEAD:${SOURCE_VER}/source)" >> $GITHUB_ENV
+          echo "UP_COMMIT=$(git -C upstream log -1 --pretty='%h %ad %s' --date=iso)" >> $GITHUB_ENV
+
+      - name: Restore last extraction
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: prev
+          key: upstream-src-${{ env.SOURCE_VER }}-${{ env.TREE_SHA }}
+          restore-keys: upstream-src-${{ env.SOURCE_VER }}-
+
+      - name: Extract
+        id: extract
+        if: steps.cache.outputs.cache-hit != 'true' || inputs.force
+        run: |
+          python3 scripts/convert.py to-pz "upstream/${SOURCE_VER}/source" pz_origin
+          python3 - <<'EOF'
+          import pathlib, shutil
+          new, old = pathlib.Path('pz_origin'), pathlib.Path('prev')
+          lines = []
+          for f in sorted(new.rglob('*.json')):
+              r = f.relative_to(new); o = old / r
+              if not o.exists(): tag = 'A'
+              elif o.read_bytes() != f.read_bytes(): tag = 'M'
+              else: continue
+              lines.append(f'{tag} {r}')
+              d = pathlib.Path('pz_changed') / r
+              d.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy(f, d)
+          if old.exists():
+              lines += [f'D {f.relative_to(old)}' for f in sorted(old.rglob('*.json'))
+                        if not (new / f.relative_to(old)).exists()]
+          pathlib.Path('changed.txt').write_text('\n'.join(lines) + '\n')
+          print(f'{len(lines)} files changed' + ('' if old.exists() else ' (no previous extraction, all new)'))
+          EOF
+          echo "SHORT=${TREE_SHA::7}" >> $GITHUB_ENV
+          {
+            echo "### Upstream \`${SOURCE_VER}/source\` changed"
+            echo "upstream: \`${UP_COMMIT}\`"
+            echo '```'
+            head -100 changed.txt
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload artifact
+        if: steps.extract.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pz-origin-${{ env.SOURCE_VER }}-${{ env.SHORT }}
+          path: |
+            pz_origin
+            pz_changed
+            changed.txt
+          retention-days: 90
+
+      - name: Save extraction for next diff
+        if: steps.extract.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        run: rm -rf prev && mv pz_origin prev
+
+      - name: Save cache
+        if: steps.extract.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: prev
+          key: upstream-src-${{ env.SOURCE_VER }}-${{ env.TREE_SHA }}
+
+      - name: Unchanged
+        if: steps.extract.outcome == 'skipped'
+        run: echo "Upstream source unchanged (${TREE_SHA::7}), nothing to do." | tee -a $GITHUB_STEP_SUMMARY
