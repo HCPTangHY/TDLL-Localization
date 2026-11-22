@@ -152,6 +152,21 @@ def build_scenes(pz_scenes_dir, source_scenes_dir, out_scenes_dir):
         if translations:
             translated_count += 1
 
+    # Scenes with no translatable text (pure [command()] lines) are skipped by
+    # convert.py, so PZ has no json for them. The game counts scenes by file,
+    # so copy them over verbatim or coverage shows e.g. 635/649.
+    copied = 0
+    for src_scene in sorted(source_scenes_dir.rglob("*.scene")):
+        out_scene = out_scenes_dir / src_scene.relative_to(source_scenes_dir)
+        if out_scene.exists():
+            continue
+        out_scene.parent.mkdir(parents=True, exist_ok=True)
+        out_scene.write_text(src_scene.read_text("utf-8"), "utf-8")
+        copied += 1
+    if copied:
+        print("  scenes: {} copied verbatim from source (no translatable text)".format(copied))
+    scene_count += copied
+
     return scene_count, translated_count
 
 
