@@ -210,6 +210,8 @@ def build_pack(pz_dir, source_dir, config, out_dir):
         "description": config["pack_description"],
         "version": config["game_version"],
     }
+    if config.get("pack_authors"):
+        manifest["authors"] = config["pack_authors"]
     with open(pack_dir / "manifest.json", "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
         f.write("\n")

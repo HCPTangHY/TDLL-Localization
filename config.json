@@ -1,8 +1,11 @@
 {
   "pack_code": "zh-cn-PL",
   "pack_language": "zh",
-  "pack_name": "简体中文 [种植园汉化组]",
-  "pack_description": "种植园汉化组人工翻译校对的简体中文本地化。任何问题请联系 魔王的恋人吧 或同组其他游戏社区",
+  "pack_name": "简体中文",
+  "pack_authors": [
+    "种植园汉化组"
+  ],
+  "pack_description": "种植园汉化组人工翻译校对的简体中文本地化。任何问题请联系 魔王的恋人吧 或同组其他游戏社区。",
   "game_version": "0.19",
   "source_version": "0.19"
 }
