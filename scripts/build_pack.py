@@ -202,16 +202,22 @@ def build_pack(pz_dir, source_dir, config, out_dir):
     # Auto-detect version prefix in PZ artifact
     pz_root = find_pz_root(pz_dir)
 
+    # --- coverage ---
+    total, translated, pct = compute_coverage(pz_root)
+
     # --- manifest.json ---
     manifest = {
         "code": pack_code,
         "language": config["pack_language"],
         "name": config["pack_name"],
-        "description": config["pack_description"],
-        "version": config["game_version"],
     }
+    if config.get("pack_emoji"):
+        manifest["emoji"] = config["pack_emoji"]
+    manifest["description"] = config["pack_description"]
+    manifest["version"] = config["game_version"]
     if config.get("pack_authors"):
         manifest["authors"] = config["pack_authors"]
+    manifest["coverage_percent"] = round(translated / total * 100) if total else 0
     with open(pack_dir / "manifest.json", "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
         f.write("\n")
@@ -241,9 +247,6 @@ def build_pack(pz_dir, source_dir, config, out_dir):
         pack_dir / "scenes",
     )
     print("  scenes: {} total, {} with translations".format(scene_total, scene_translated))
-
-    # --- coverage ---
-    total, translated, pct = compute_coverage(pz_root)
     print("  coverage: {}/{} ({}%)".format(translated, total, pct))
 
     # --- zip ---
